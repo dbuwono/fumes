@@ -14,7 +14,16 @@ if [ -z "$version" ]; then
     exit 1
 fi
 
-cargo build --release --locked --target-dir target
+# UNIVERSAL=1 builds one binary for Apple silicon and Intel.
+if [ "${UNIVERSAL:-0}" = 1 ]; then
+    cargo build --release --locked --target-dir target --target aarch64-apple-darwin
+    cargo build --release --locked --target-dir target --target x86_64-apple-darwin
+    mkdir -p target/release
+    lipo -create -output target/release/fumes \
+        target/aarch64-apple-darwin/release/fumes target/x86_64-apple-darwin/release/fumes
+else
+    cargo build --release --locked --target-dir target
+fi
 
 bundle=target/fumes.app
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
@@ -46,7 +55,13 @@ cat > "$bundle/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-codesign --force --sign - "$bundle"
+# SIGN_IDENTITY names a Developer ID certificate for a release; the default is an ad-hoc signature.
+identity=${SIGN_IDENTITY:--}
+if [ "$identity" = - ]; then
+    codesign --force --sign - "$bundle"
+else
+    codesign --force --options runtime --timestamp --sign "$identity" "$bundle"
+fi
 
 if [ "${1:-}" = "--install" ]; then
     pkill -x fumes || true
