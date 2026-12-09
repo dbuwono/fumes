@@ -50,7 +50,7 @@ impl NotificationCenter {
     pub fn is_bundled() -> bool {
         NSBundle::mainBundle()
             .bundleIdentifier()
-            .is_some_and(|id| &*id == ns_string!("io.github.dicky-27.fumes"))
+            .is_some_and(|id| &*id == ns_string!("io.github.dbuwono.fumes"))
     }
 
     pub fn new() -> Self {

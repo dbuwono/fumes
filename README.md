@@ -23,11 +23,11 @@ limit never catches you mid-task.
 
 ## Install
 
-**[Download fumes for macOS](https://github.com/Dicky-27/fumes/releases/latest/download/fumes.dmg)**
+**[Download fumes for macOS](https://github.com/dbuwono/fumes/releases/latest/download/fumes.dmg)**
 (macOS 13 or later, Apple silicon and Intel)
 
 Open the disk image and drag **fumes** to Applications. Release notes for every
-version are on the [releases page](https://github.com/Dicky-27/fumes/releases).
+version are on the [releases page](https://github.com/dbuwono/fumes/releases).
 
 To start fumes when you log in, open **System Settings → General → Login Items**
 and add it under **Open at Login**.
@@ -37,7 +37,7 @@ and add it under **Open at Login**.
 You need the Xcode Command Line Tools and a stable Rust toolchain.
 
 ```sh
-git clone https://github.com/Dicky-27/fumes.git
+git clone https://github.com/dbuwono/fumes.git
 cd fumes
 scripts/bundle.sh --install
 ```

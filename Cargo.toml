@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Native macOS menu bar meter for Claude Code, Codex, and OpenCode Go"
 license = "MIT"
-repository = "https://github.com/Dicky-27/fumes"
+repository = "https://github.com/dbuwono/fumes"
 keywords = ["macos", "menu-bar", "claude", "codex", "usage"]
 categories = ["command-line-utilities"]
 

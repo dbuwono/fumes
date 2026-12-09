@@ -37,7 +37,7 @@ cat > "$bundle/Contents/Info.plist" <<EOF
     <key>CFBundleExecutable</key>
     <string>fumes</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.dicky-27.fumes</string>
+    <string>io.github.dbuwono.fumes</string>
     <key>CFBundleIconFile</key>
     <string>fumes</string>
     <key>CFBundleName</key>
