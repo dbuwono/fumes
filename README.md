@@ -6,7 +6,15 @@
 shows how much of your Claude Code, Codex, and OpenCode Go usage is left, so a
 limit never catches you mid-task.
 
-- Session and weekly usage for every account, right in the menu bar
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/popover-dark.png">
+    <img src="assets/screenshots/popover-light.png" width="412" alt="The fumes popover with three Claude accounts and Codex. The Work account's session is at 94% and fumes estimates it runs out in about fifteen minutes.">
+  </picture>
+</p>
+
+- Every Claude Code account side by side, each with its own session and weekly
+  usage, plus Codex and OpenCode Go
 - A popover with pace and reset countdowns, and an estimate of when you'll run
   out if you keep going at the current rate
 - Alerts at 80% and 95%, once per reset cycle
