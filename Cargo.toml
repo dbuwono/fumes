@@ -1,0 +1,44 @@
+[package]
+name = "fumes"
+version = "0.1.0"
+edition = "2024"
+description = "Native macOS menu bar meter for Claude Code, Codex, and OpenCode Go"
+license = "MIT"
+repository = "https://github.com/Dicky-27/fumes"
+keywords = ["macos", "menu-bar", "claude", "codex", "usage"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+block2 = "0.6"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+base64 = "0.22"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = "0.9"
+serde_json = "1"
+time = { version = "0.3", features = ["formatting", "parsing", "macros", "local-offset"] }
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "NSAccessibilityProtocols", "NSActionCell", "NSApplication", "NSAppearance", "NSAttributedString", "NSBox", "NSButton", "NSButtonCell", "NSCell",
+    "NSColor", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView",
+    "NSParagraphStyle", "NSPopover", "NSResponder", "NSRunningApplication", "NSScreen", "NSScrollView",
+    "NSScroller", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSText", "NSTextField", "NSTrackingArea",
+    "NSView", "NSViewController", "NSWindow",
+    "objc2-core-foundation", "objc2-core-graphics",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGContext"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSBundle", "NSData", "NSError", "NSRunLoop", "NSString",
+] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest",
+    "UNNotificationTrigger", "UNUserNotificationCenter",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

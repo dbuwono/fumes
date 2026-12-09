@@ -1,0 +1,7 @@
+[[claude]]
+label = "Claude fixture"
+config_dir = "~/.claude"
+
+[[claude]]
+label = "Claude work fixture"
+config_dir = "~/.claude-work"
