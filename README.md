@@ -23,8 +23,11 @@ limit never catches you mid-task.
 
 ## Install
 
-Download `fumes.dmg` from the [latest release](https://github.com/Dicky-27/fumes/releases/latest),
-open it, and drag **fumes** to Applications. Requires macOS 13 or later.
+**[Download fumes for macOS](https://github.com/Dicky-27/fumes/releases/latest/download/fumes.dmg)**
+(macOS 13 or later, Apple silicon and Intel)
+
+Open the disk image and drag **fumes** to Applications. Release notes for every
+version are on the [releases page](https://github.com/Dicky-27/fumes/releases).
 
 To start fumes when you log in, open **System Settings → General → Login Items**
 and add it under **Open at Login**.
