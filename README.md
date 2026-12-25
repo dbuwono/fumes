@@ -7,10 +7,7 @@ shows how much of your Claude Code, Codex, and OpenCode Go usage is left, so a
 limit never catches you mid-task.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/popover-dark.png">
-    <img src="assets/screenshots/popover-light.png" width="412" alt="The fumes popover with three Claude accounts and Codex. The Work account's session is at 94% and fumes estimates it runs out in about fifteen minutes.">
-  </picture>
+  <img src="assets/screenshots/demo.gif" width="366" alt="The fumes popover switching between three Claude accounts and Codex. The Work account's session climbs from 62% to 94%, turns red, and fumes estimates it runs out in about fifteen minutes.">
 </p>
 
 - Every Claude Code account side by side, each with its own session and weekly
