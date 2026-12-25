@@ -23,10 +23,15 @@ limit never catches you mid-task.
 
 ## Install
 
-**[Download fumes for macOS](https://github.com/dbuwono/fumes/releases/latest/download/fumes.dmg)**
-(macOS 13 or later, Apple silicon and Intel)
+With [Homebrew](https://brew.sh/):
 
-Open the disk image and drag **fumes** to Applications. Release notes for every
+```sh
+brew install --cask dbuwono/tap/fumes
+```
+
+Or **[download fumes for macOS](https://github.com/dbuwono/fumes/releases/latest/download/fumes.dmg)**
+(macOS 13 or later, Apple silicon and Intel), open the disk image, and drag
+**fumes** to Applications. Release notes for every
 version are on the [releases page](https://github.com/dbuwono/fumes/releases).
 
 To start fumes when you log in, open **System Settings → General → Login Items**
