@@ -1,7 +1,8 @@
 use block2::{DynBlock, RcBlock};
 use fumes::{
     fetch::POLL_INTERVAL,
-    notifications::{Kind, Notice},
+    notifications::{Kind, Notice, weekly_shortfall},
+    state::Reading,
 };
 use objc2::{
     ClassType, define_class,
@@ -110,6 +111,21 @@ impl NotificationCenter {
                     notice.percent,
                     countdown(now, notice.key.resets_at),
                 ),
+                Kind::Pace => {
+                    let reading = Reading {
+                        pct: Some(notice.percent),
+                        resets_at: Some(notice.key.resets_at),
+                    };
+                    let Some(seconds) = weekly_shortfall(notice.key.window, reading, now) else {
+                        continue;
+                    };
+                    format!(
+                        "{window} at {:.0}% — on pace to run out in {}, resets in {}",
+                        notice.percent,
+                        countdown(0, seconds),
+                        countdown(now, notice.key.resets_at),
+                    )
+                }
                 _ => continue,
             };
             let content = UNMutableNotificationContent::new();

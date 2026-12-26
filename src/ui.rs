@@ -276,12 +276,13 @@ impl StatusBar {
     }
 
     pub fn render(&self, state: &State, enabled: &[Provider], mtm: MainThreadMarker) {
-        let readings: Vec<_> = status_numbers(&state.meters, enabled)
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let readings: Vec<_> = status_numbers(&state.meters, enabled, now)
             .into_iter()
             .map(|numbers| StatusReadings {
                 provider: numbers.provider,
-                session: StatusReading::new(numbers.session),
-                weekly: StatusReading::new(numbers.weekly),
+                session: StatusReading::new(numbers.session, false),
+                weekly: StatusReading::new(numbers.weekly, numbers.weekly_off_pace),
             })
             .collect();
         if self.rendered.borrow().as_ref() == Some(&readings) {
@@ -339,27 +340,40 @@ struct StatusReadings {
 #[derive(PartialEq, Eq)]
 struct StatusReading {
     text: String,
-    critical: bool,
+    tone: Tone,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    Normal,
+    OffPace,
+    Critical,
 }
 
 impl StatusReading {
-    fn new(percent: Option<f64>) -> Self {
+    fn new(percent: Option<f64>, off_pace: bool) -> Self {
         Self {
             text: percent.map_or_else(|| "–".into(), |percent| format!("{percent:.0}%")),
-            critical: percent.is_some_and(|percent| percent >= CRITICAL_PCT),
+            tone: if percent.is_some_and(|percent| percent >= CRITICAL_PCT) {
+                Tone::Critical
+            } else if off_pace {
+                Tone::OffPace
+            } else {
+                Tone::Normal
+            },
         }
     }
 }
 
 fn status_image(size: NSSize, readings: &[StatusReadings], logos: &Logos) -> Retained<NSImage> {
-    let template = !readings
+    let template = readings
         .iter()
-        .any(|group| group.session.critical || group.weekly.critical);
+        .all(|group| group.session.tone == Tone::Normal && group.weekly.tone == Tone::Normal);
     let groups: Vec<_> = readings
         .iter()
         .map(|group| {
             let number =
-                |reading: &StatusReading| (NSString::from_str(&reading.text), reading.critical);
+                |reading: &StatusReading| (NSString::from_str(&reading.text), reading.tone);
             (
                 logos.get(group.provider).retain(),
                 number(&group.session),
@@ -384,22 +398,24 @@ fn status_image(size: NSSize, readings: &[StatusReadings], logos: &Logos) -> Ret
             }
         };
         let normal = attributes(&ordinary);
-        let critical = (!template).then(|| attributes(&NSColor::systemRedColor()));
+        let critical = attributes(&NSColor::systemRedColor());
+        let off_pace = attributes(&NSColor::systemOrangeColor());
         let y = bounds.origin.y + ((bounds.size.height - 20.0) / 2.0).floor();
         for (index, (logo, session, weekly)) in groups.iter().enumerate() {
             let x = bounds.origin.x + 5.0 + index as f64 * STATUS_GROUP_WIDTH;
             let logo_rect = rect(x, y + 3.0, 14.0, 14.0);
             draw_status_logo(logo, logo_rect, (!template).then_some(&*ordinary));
-            for ((text, is_critical), offset) in [(session, 0.0), (weekly, 9.0)] {
-                let attrs = critical
-                    .as_deref()
-                    .filter(|_| *is_critical)
-                    .unwrap_or(&normal);
+            for ((text, tone), offset) in [(session, 0.0), (weekly, 9.0)] {
+                let attrs = match tone {
+                    Tone::Normal => &normal,
+                    Tone::OffPace => &off_pace,
+                    Tone::Critical => &critical,
+                };
                 // SAFETY: The attributes contain the font and foreground color for this text.
                 unsafe {
                     text.drawInRect_withAttributes(
                         rect(x + 17.0, y + offset, 26.0, 11.0),
-                        Some(attrs),
+                        Some(&**attrs),
                     )
                 };
             }

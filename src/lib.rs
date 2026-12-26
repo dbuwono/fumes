@@ -5,4 +5,5 @@ pub mod creds;
 pub mod fetch;
 pub mod notifications;
 pub mod opencode;
+pub mod pace;
 pub mod state;

@@ -1,8 +1,9 @@
+pub use fumes::pace::{Projection, projection};
 use fumes::{
     creds::Provider,
+    pace::window_seconds,
     state::{Meter, WindowName},
 };
-use time::{Date, OffsetDateTime};
 
 pub const CRITICAL_PCT: f64 = 90.0;
 
@@ -28,52 +29,6 @@ pub fn expected_percent(window: WindowName, now: i64, reset: Option<i64>) -> Opt
     let seconds = window_seconds(window, reset)?;
     let remaining = reset.saturating_sub(now).clamp(0, seconds);
     Some(100.0 * (seconds - remaining) as f64 / seconds as f64)
-}
-
-fn window_seconds(window: WindowName, reset: i64) -> Option<i64> {
-    Some(match window {
-        WindowName::FiveHours => 5 * 60 * 60,
-        WindowName::Week => 7 * 24 * 60 * 60,
-        WindowName::Month => {
-            let end = OffsetDateTime::from_unix_timestamp(reset).ok()?.date();
-            let year = end.year() - i32::from(end.month() == time::Month::January);
-            let month = end.month().previous();
-            let start =
-                Date::from_calendar_date(year, month, end.day().min(month.length(year))).ok()?;
-            (end - start).whole_seconds()
-        }
-    })
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Projection {
-    RunsOutIn { seconds: i64, urgent: bool },
-    LimitReached,
-}
-
-pub fn projection(
-    window: WindowName,
-    now: i64,
-    reset: Option<i64>,
-    percent: f64,
-) -> Option<Projection> {
-    let reset = reset?;
-    if percent >= 100.0 {
-        return Some(Projection::LimitReached);
-    }
-    let remaining = reset.saturating_sub(now);
-    let length = window_seconds(window, reset)?;
-    let elapsed = length.saturating_sub(remaining);
-    if percent <= 0.0 || remaining <= 0 || elapsed < length / 10 {
-        return None;
-    }
-
-    let rate = percent / elapsed as f64;
-    let time_to_full = (100.0 - percent) / rate;
-    (time_to_full < remaining as f64).then_some(Projection::RunsOutIn {
-        seconds: time_to_full.ceil() as i64,
-        urgent: time_to_full < 30.0 * 60.0,
-    })
 }
 
 pub fn pace_delta(percent: f64, expected: Option<f64>) -> Option<f64> {
@@ -117,9 +72,11 @@ pub struct ProviderNumbers {
     pub provider: Provider,
     pub session: Option<f64>,
     pub weekly: Option<f64>,
+    /// The account behind `weekly` runs out before its reset at the current rate.
+    pub weekly_off_pace: bool,
 }
 
-pub fn status_numbers(meters: &[Meter], providers: &[Provider]) -> Vec<ProviderNumbers> {
+pub fn status_numbers(meters: &[Meter], providers: &[Provider], now: i64) -> Vec<ProviderNumbers> {
     let mut groups = Vec::new();
     for &provider in providers {
         if groups
@@ -139,11 +96,24 @@ pub fn status_numbers(meters: &[Meter], providers: &[Provider]) -> Vec<ProviderN
         };
         let session = highest(WindowName::FiveHours);
         let weekly = highest(WindowName::Week);
+        let weekly_off_pace = accounts
+            .clone()
+            .map(|meter| meter.reading(WindowName::Week))
+            .filter(|reading| reading.pct.is_some() && reading.pct == weekly)
+            .any(|reading| {
+                reading.pct.is_some_and(|percent| {
+                    matches!(
+                        projection(WindowName::Week, now, reading.resets_at, percent),
+                        Some(Projection::RunsOutIn { .. })
+                    )
+                })
+            });
         if session.is_some() || weekly.is_some() || highest(WindowName::Month).is_some() {
             groups.push(ProviderNumbers {
                 provider,
                 session,
                 weekly,
+                weekly_off_pace,
             });
         }
     }
@@ -286,7 +256,7 @@ mod tests {
         .unwrap();
         let config = Config::from_home(&home, false, None).unwrap();
         let mut state = State::load(&config);
-        assert!(status_numbers(&state.meters, &config.menubar).is_empty());
+        assert!(status_numbers(&state.meters, &config.menubar, 0).is_empty());
         let result = |source, session, weekly| {
             (
                 source,
@@ -322,17 +292,19 @@ mod tests {
             Provider::Codex,
         ];
         assert_eq!(
-            status_numbers(&state.meters, &providers),
+            status_numbers(&state.meters, &providers, 0),
             [
                 ProviderNumbers {
                     provider: Provider::Codex,
                     session: Some(93.0),
-                    weekly: None
+                    weekly: None,
+                    weekly_off_pace: false,
                 },
                 ProviderNumbers {
                     provider: Provider::Claude,
                     session: Some(64.0),
-                    weekly: Some(61.0)
+                    weekly: Some(61.0),
+                    weekly_off_pace: false,
                 },
             ]
         );

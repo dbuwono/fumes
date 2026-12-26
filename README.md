@@ -15,6 +15,9 @@ limit never catches you mid-task.
 - A popover with pace and reset countdowns, and an estimate of when you'll run
   out if you keep going at the current rate
 - Alerts at 80% and 95%, once per reset cycle
+- A weekly pace warning: once a week, when your current rate would use up the
+  week more than 12 hours before it resets. The weekly number in the menu bar
+  turns orange for as long as you are on that course
 - Native AppKit and Rust: a single small binary, no Electron, no background
   helpers, about 25 MB of memory after days of running and no CPU while idle
 

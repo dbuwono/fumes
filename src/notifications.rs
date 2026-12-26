@@ -4,8 +4,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     creds::Provider,
+    pace::{Projection, projection},
     state::{Reading, WindowName},
 };
+
+/// A pace warning waits for a day of the week to pass, so the rate means something.
+const PACE_SETTLE: i64 = 24 * 60 * 60;
+/// It is only worth a warning when the week would end this long before the reset.
+const PACE_MARGIN: i64 = 12 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -13,6 +19,7 @@ pub enum Kind {
     At80,
     At95,
     Reset,
+    Pace,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
@@ -99,8 +106,27 @@ pub fn decide(
                 add(reset, kind);
             }
         }
+        if weekly_shortfall(window, new, observed_at).is_some() {
+            add(reset, Kind::Pace);
+        }
     }
     notices
+}
+
+/// Seconds until a weekly window runs out, when that is early enough to warn about.
+/// Past 80% the threshold alerts take over.
+pub fn weekly_shortfall(window: WindowName, reading: Reading, now: i64) -> Option<i64> {
+    let (percent, reset) = (reading.pct?, reading.resets_at?);
+    if window != WindowName::Week || percent >= 80.0 || reset - now > 7 * 24 * 60 * 60 - PACE_SETTLE
+    {
+        return None;
+    }
+    match projection(window, now, Some(reset), percent)? {
+        Projection::RunsOutIn { seconds, .. } if reset - now - seconds > PACE_MARGIN => {
+            Some(seconds)
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -184,6 +210,29 @@ mod tests {
         assert!(decide_session(true, high, idle, 99, &BTreeSet::new()).is_empty());
         let notices = decide_session(true, high, idle, 101, &BTreeSet::new());
         assert_eq!(notices[0].kind, Kind::Reset);
+    }
+
+    #[test]
+    fn warns_once_a_week_when_the_weekly_pace_runs_out_early() {
+        const DAY: i64 = 86_400;
+        let reset = 7 * DAY;
+        let weekly = |previous, new, now, sent: &BTreeSet<Key>| {
+            decide(true, 4, WindowName::Week, previous, new, now, sent)
+        };
+        let half = reading(50.0, reset);
+        // 50% after two days runs out on day four, three days before the reset.
+        let notices = weekly(reading(40.0, reset), half, 2 * DAY, &BTreeSet::new());
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].kind, Kind::Pace);
+        let sent = BTreeSet::from_iter(notices);
+        assert!(weekly(half, reading(60.0, reset), 2 * DAY + 600, &sent).is_empty());
+
+        let none = BTreeSet::new();
+        // Too early in the week, on pace, too close to the reset, and a session window.
+        assert!(weekly(half, reading(30.0, reset), DAY / 2, &none).is_empty());
+        assert!(weekly(half, reading(28.0, reset), 2 * DAY, &none).is_empty());
+        assert!(weekly(half, reading(75.0, reset), 5 * DAY, &none).is_empty());
+        assert!(decide_session(true, half, reading(60.0, 18_000), 6_000, &none).is_empty());
     }
 
     #[test]

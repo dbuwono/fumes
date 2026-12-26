@@ -214,6 +214,12 @@ impl Meter {
                 snapshot.observed_at,
                 sent,
             ) {
+                if key.kind == Kind::Pace {
+                    // A week that never reached 80% leaves no reset to clear its warning.
+                    sent.retain(|entry| {
+                        entry.meter != self.id || entry.window != window || entry.kind != Kind::Pace
+                    });
+                }
                 if key.kind == Kind::Reset {
                     sent.retain(|entry| {
                         entry.meter != self.id
