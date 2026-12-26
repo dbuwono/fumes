@@ -46,11 +46,11 @@ const CONTENT: f64 = WIDTH - 2.0 * INSET;
 const TAB_HEIGHT: f64 = 42.0;
 const TAB_GAP: f64 = 4.0;
 const ROW_HEIGHT: f64 = 48.0;
-const ROW_TOP: f64 = 117.0;
-const FOOTER_ROW: f64 = 29.0;
+const ROW_TOP: f64 = 103.0;
+const FOOTER_HEIGHT: f64 = 40.0;
 const STATUS_GROUP_WIDTH: f64 = 43.0;
-const HISTORY_HEIGHT: f64 = 60.0;
-const HISTORY_BAR: f64 = 22.0;
+const HISTORY_HEIGHT: f64 = 58.0;
+const HISTORY_BAR: f64 = 20.0;
 const HISTORY_TOP: f64 = 19.0;
 /// A seventh of the week: a day above this is ahead of an even pace.
 const EVEN_DAY: f64 = 100.0 / 7.0;
@@ -515,8 +515,7 @@ impl Popover {
         let controller = NSViewController::new(mtm);
         // Only the bundled app can be a login item.
         let has_login = NotificationCenter::is_bundled();
-        let footer_height = 8.0 + FOOTER_ROW * if has_login { 3.0 } else { 2.0 };
-        let frame = rect(0.0, 0.0, WIDTH, ROW_TOP + footer_height);
+        let frame = rect(0.0, 0.0, WIDTH, ROW_TOP + FOOTER_HEIGHT);
         // SAFETY: Canvas inherits NSView's frame initializer.
         let content: Retained<Canvas> =
             unsafe { msg_send![Canvas::alloc(mtm), initWithFrame: frame] };
@@ -574,7 +573,7 @@ impl Popover {
             .map(|name| UsageRow::new(&content, name, mtm));
         let history = History::new(&content, mtm);
 
-        let footer = canvas(&content, rect(0.0, ROW_TOP, WIDTH, footer_height), mtm);
+        let footer = canvas(&content, rect(0.0, ROW_TOP, WIDTH, FOOTER_HEIGHT), mtm);
         rounded(
             &footer,
             rect(0.0, 0.0, WIDTH, 1.0),
@@ -582,9 +581,19 @@ impl Popover {
             &NSColor::separatorColor(),
             mtm,
         );
+        let buttons = if has_login { 3.0 } else { 2.0 };
+        let button_width = (WIDTH - 16.0 - (buttons - 1.0) * TAB_GAP) / buttons;
+        let slot = |index: f64| {
+            rect(
+                8.0 + index * (button_width + TAB_GAP),
+                7.0,
+                button_width,
+                26.0,
+            )
+        };
         let (refresh, _) = footer_button(
             &footer,
-            5.0,
+            slot(0.0),
             "Refresh",
             "⌘R",
             ns_string!("r"),
@@ -594,7 +603,7 @@ impl Popover {
         let login = has_login.then(|| {
             footer_button(
                 &footer,
-                5.0 + FOOTER_ROW,
+                slot(1.0),
                 "Open at Login",
                 "",
                 ns_string!(""),
@@ -604,8 +613,8 @@ impl Popover {
         });
         footer_button(
             &footer,
-            footer_height - FOOTER_ROW - 3.0,
-            "Quit fumes",
+            slot(buttons - 1.0),
+            "Quit",
             "⌘Q",
             ns_string!("q"),
             controls,
@@ -711,7 +720,14 @@ impl Popover {
         self.refresh.update_background();
         if let Some((button, mark)) = &self.login {
             let enabled = login_item::is_enabled();
-            set_text(mark, if enabled { "✓" } else { "" });
+            set_text(
+                mark,
+                if enabled {
+                    "✓ Open at Login"
+                } else {
+                    "Open at Login"
+                },
+            );
             button.setAccessibilityLabel(Some(ns_string!("Open at Login")));
             button.setAccessibilityValueDescription(Some(if enabled {
                 ns_string!("on")
@@ -719,7 +735,7 @@ impl Popover {
                 ns_string!("off")
             }));
         }
-        let size = NSSize::new(WIDTH, top + self.footer.frame().size.height);
+        let size = NSSize::new(WIDTH, top + FOOTER_HEIGHT);
         if self.panel.contentSize() != size {
             self.panel.setContentSize(size);
         }
@@ -826,7 +842,6 @@ struct Header {
     name: Retained<NSTextField>,
     chip: Retained<NSBox>,
     account: Retained<NSTextField>,
-    plan: Retained<NSTextField>,
     updated: Retained<NSTextField>,
 }
 
@@ -842,20 +857,13 @@ impl Header {
         let chip = rounded(view, rect(0.0, 75.0, 54.0, 16.0), 5.0, &track_color(), mtm);
         let account = secondary_label(view, rect(0.0, 74.0, 54.0, 18.0), 11.0, mtm);
         account.setAlignment(NSTextAlignment::Center);
-        let plan = secondary_label(
-            view,
-            rect(WIDTH - INSET - 82.0, 74.0, 82.0, 18.0),
-            12.0,
-            mtm,
-        );
-        plan.setAlignment(NSTextAlignment::Right);
-        let updated = secondary_label(view, rect(INSET, 95.0, CONTENT, 16.0), 11.5, mtm);
+        let updated = secondary_label(view, rect(INSET, 75.0, CONTENT, 16.0), 11.5, mtm);
+        updated.setAlignment(NSTextAlignment::Right);
         Self {
             icon,
             name,
             chip,
             account,
-            plan,
             updated,
         }
     }
@@ -882,31 +890,43 @@ impl Header {
         set_text(&self.name, name);
         self.name.sizeToFit();
 
-        let account = meter.account_label.as_deref();
-        self.chip.setHidden(account.is_none());
-        self.account.setHidden(account.is_none());
-        if let Some(account) = account {
-            set_text(&self.account, account);
-            self.account.setToolTip(Some(&NSString::from_str(account)));
-            self.account.sizeToFit();
-            let x = self.name.frame().origin.x + self.name.frame().size.width + 7.0;
-            let right = if meter.note.is_some() {
-                self.plan.frame().origin.x - 7.0
-            } else {
-                WIDTH - INSET
-            };
-            let width = (self.account.frame().size.width + 10.0).min(right - x);
-            self.chip.setFrame(rect(x, 75.0, width, 17.0));
-            self.account
-                .setFrame(rect(x + 4.0, 75.0, width - 8.0, 16.0));
-        }
-        set_text(&self.plan, meter.note.unwrap_or_default());
+        // The update time is short and matters most, so it is measured first and
+        // the chip with the account and plan takes what is left of the row.
         set_text(
             &self.updated,
             &meter
                 .failure_reason()
                 .unwrap_or_else(|| update_text(meter.age(now))),
         );
+        self.updated.sizeToFit();
+        let mut left = self.name.frame().origin.x + self.name.frame().size.width + 7.0;
+        let updated_width = self.updated.frame().size.width.min(WIDTH - INSET - left);
+        let right = WIDTH - INSET - updated_width;
+
+        let chip = match (meter.account_label.as_deref(), meter.note) {
+            (Some(account), Some(plan)) => Some(format!("{account} · {plan}")),
+            (Some(text), None) | (None, Some(text)) => Some(text.to_owned()),
+            (None, None) => None,
+        };
+        self.chip.setHidden(chip.is_none());
+        self.account.setHidden(chip.is_none());
+        if let Some(chip) = chip {
+            set_text(&self.account, &chip);
+            self.account.setToolTip(Some(&NSString::from_str(&chip)));
+            self.account.sizeToFit();
+            let text = self.account.frame().size;
+            let width = (text.width + 12.0).min(right - 7.0 - left);
+            self.chip.setFrame(rect(left, 74.0, width, 18.0));
+            self.account.setFrame(rect(
+                left + 5.0,
+                74.0 + ((18.0 - text.height) / 2.0).round(),
+                width - 10.0,
+                text.height,
+            ));
+            left += width + 7.0;
+        }
+        self.updated
+            .setFrame(rect(left, 75.0, WIDTH - INSET - left, 16.0));
     }
 }
 
@@ -1025,6 +1045,13 @@ impl History {
         set_text(&heading, "Weekly use by day");
         let gap = 6.0;
         let width = (CONTENT - 6.0 * gap) / 7.0;
+        rounded(
+            &view,
+            rect(0.0, HISTORY_TOP + HISTORY_BAR, CONTENT, 1.0),
+            0.0,
+            &NSColor::separatorColor(),
+            mtm,
+        );
         let days = std::array::from_fn(|index| {
             let frame = rect(
                 index as f64 * (width + gap),
@@ -1032,11 +1059,10 @@ impl History {
                 width,
                 HISTORY_BAR,
             );
-            rounded(&view, frame, 2.0, &track_color(), mtm);
             let fill = rounded(&view, frame, 2.0, &NSColor::systemGreenColor(), mtm);
             let name = secondary_label(
                 &view,
-                rect(frame.origin.x, HISTORY_TOP + HISTORY_BAR + 2.0, width, 13.0),
+                rect(frame.origin.x, HISTORY_TOP + HISTORY_BAR + 3.0, width, 13.0),
                 9.5,
                 mtm,
             );
@@ -1192,7 +1218,7 @@ fn connect(button: &NSButton, controls: &Controls, selector: Sel) {
 
 fn footer_button(
     view: &NSView,
-    y: f64,
+    frame: NSRect,
     title: &str,
     shortcut: &str,
     key: &NSString,
@@ -1200,28 +1226,18 @@ fn footer_button(
     selector: Sel,
 ) -> (Retained<HoverButton>, Retained<NSTextField>) {
     let mtm = controls.mtm();
-    let inset = 8.0;
-    let width = WIDTH - 2.0 * inset;
-    let (button, decoration) =
-        HoverButton::new(view, rect(inset, y, width, 27.0), ButtonStyle::Footer);
+    let (button, decoration) = HoverButton::new(view, frame, ButtonStyle::Footer);
     let name = label(
         &decoration,
-        rect(inset, 5.0, width - 65.0, 18.0),
-        &NSFont::systemFontOfSize(12.5),
+        rect(2.0, 5.0, frame.size.width - 4.0, 16.0),
+        &NSFont::systemFontOfSize(12.0),
         mtm,
     );
-    set_text(&name, title);
-    let equivalent = secondary_label(
-        &decoration,
-        rect(width - 48.0, 5.0, 48.0 - inset, 18.0),
-        12.5,
-        mtm,
-    );
-    equivalent.setAlignment(NSTextAlignment::Right);
-    set_text(&equivalent, shortcut);
+    name.setAlignment(NSTextAlignment::Center);
+    set_text(&name, format!("{title} {shortcut}").trim());
     button.setAccessibilityLabel(Some(&NSString::from_str(title)));
     button.setKeyEquivalent(key);
     button.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::Command);
     connect(&button, controls, selector);
-    (button, equivalent)
+    (button, name)
 }
