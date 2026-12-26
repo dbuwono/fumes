@@ -152,10 +152,10 @@ fn request(
     source: Source,
     credential: &Credential,
 ) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-    let (url, user_agent) = match source {
-        Source::Claude(_) => ("https://api.anthropic.com/api/oauth/usage", USER_AGENT),
-        Source::Codex => ("https://chatgpt.com/backend-api/wham/usage", USER_AGENT),
-        Source::OpenCode => ("https://opencode.ai/zen/go/v1/usage", USER_AGENT),
+    let url = match source {
+        Source::Claude(_) => "https://api.anthropic.com/api/oauth/usage",
+        Source::Codex => "https://chatgpt.com/backend-api/wham/usage",
+        Source::OpenCode => "https://opencode.ai/zen/go/v1/usage",
     };
     let mut request = agent
         .get(url)
@@ -164,7 +164,7 @@ fn request(
             format!("Bearer {}", credential.access_token),
         )
         .header("Accept", "application/json")
-        .header("User-Agent", user_agent);
+        .header("User-Agent", USER_AGENT);
     match source {
         Source::Claude(_) => {
             request = request

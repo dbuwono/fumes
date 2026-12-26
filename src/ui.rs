@@ -31,6 +31,8 @@ use objc2_foundation::{
 use time::OffsetDateTime;
 
 use crate::{
+    login_item,
+    notification_center::NotificationCenter,
     presentation::{
         BarColor, CRITICAL_PCT, Projection, bar_color, countdown, expected_percent, pace_delta,
         pace_text, projection, status_numbers, tab_order, update_text,
@@ -45,7 +47,7 @@ const TAB_HEIGHT: f64 = 42.0;
 const TAB_GAP: f64 = 4.0;
 const ROW_HEIGHT: f64 = 48.0;
 const ROW_TOP: f64 = 117.0;
-const FOOTER_HEIGHT: f64 = 66.0;
+const FOOTER_ROW: f64 = 29.0;
 const STATUS_GROUP_WIDTH: f64 = 43.0;
 
 define_class!(
@@ -70,6 +72,11 @@ define_class!(
         #[unsafe(method(refresh:))]
         fn refresh(&self, _sender: &NSButton) {
             run_loop::on_main(crate::refresh);
+        }
+
+        #[unsafe(method(toggleLogin:))]
+        fn toggle_login(&self, _sender: &NSButton) {
+            run_loop::on_main(crate::toggle_login);
         }
 
         #[unsafe(method(quit:))]
@@ -475,6 +482,7 @@ pub struct Popover {
     rows: [UsageRow; 3],
     footer: Retained<Canvas>,
     refresh: Retained<HoverButton>,
+    login: Option<(Retained<HoverButton>, Retained<NSTextField>)>,
 }
 
 impl Popover {
@@ -483,7 +491,10 @@ impl Popover {
         panel.setBehavior(NSPopoverBehavior::Transient);
 
         let controller = NSViewController::new(mtm);
-        let frame = rect(0.0, 0.0, WIDTH, ROW_TOP + FOOTER_HEIGHT);
+        // Only the bundled app can be a login item.
+        let has_login = NotificationCenter::is_bundled();
+        let footer_height = 8.0 + FOOTER_ROW * if has_login { 3.0 } else { 2.0 };
+        let frame = rect(0.0, 0.0, WIDTH, ROW_TOP + footer_height);
         // SAFETY: Canvas inherits NSView's frame initializer.
         let content: Retained<Canvas> =
             unsafe { msg_send![Canvas::alloc(mtm), initWithFrame: frame] };
@@ -540,7 +551,7 @@ impl Popover {
         let rows = [WindowName::FiveHours, WindowName::Week, WindowName::Month]
             .map(|name| UsageRow::new(&content, name, mtm));
 
-        let footer = canvas(&content, rect(0.0, ROW_TOP, WIDTH, FOOTER_HEIGHT), mtm);
+        let footer = canvas(&content, rect(0.0, ROW_TOP, WIDTH, footer_height), mtm);
         rounded(
             &footer,
             rect(0.0, 0.0, WIDTH, 1.0),
@@ -548,7 +559,7 @@ impl Popover {
             &NSColor::separatorColor(),
             mtm,
         );
-        let refresh = footer_button(
+        let (refresh, _) = footer_button(
             &footer,
             5.0,
             "Refresh",
@@ -557,9 +568,20 @@ impl Popover {
             controls,
             sel!(refresh:),
         );
+        let login = has_login.then(|| {
+            footer_button(
+                &footer,
+                5.0 + FOOTER_ROW,
+                "Open at Login",
+                "",
+                ns_string!(""),
+                controls,
+                sel!(toggleLogin:),
+            )
+        });
         footer_button(
             &footer,
-            34.0,
+            footer_height - FOOTER_ROW - 3.0,
             "Quit fumes",
             "⌘Q",
             ns_string!("q"),
@@ -576,6 +598,7 @@ impl Popover {
             rows,
             footer,
             refresh,
+            login,
         }
     }
 
@@ -658,7 +681,17 @@ impl Popover {
         self.refresh
             .setAlphaValue(if can_refresh { 1.0 } else { 0.44 });
         self.refresh.update_background();
-        let size = NSSize::new(WIDTH, top + FOOTER_HEIGHT);
+        if let Some((button, mark)) = &self.login {
+            let enabled = login_item::is_enabled();
+            set_text(mark, if enabled { "✓" } else { "" });
+            button.setAccessibilityLabel(Some(ns_string!("Open at Login")));
+            button.setAccessibilityValueDescription(Some(if enabled {
+                ns_string!("on")
+            } else {
+                ns_string!("off")
+            }));
+        }
+        let size = NSSize::new(WIDTH, top + self.footer.frame().size.height);
         if self.panel.contentSize() != size {
             self.panel.setContentSize(size);
         }
@@ -1057,7 +1090,7 @@ fn footer_button(
     key: &NSString,
     controls: &Controls,
     selector: Sel,
-) -> Retained<HoverButton> {
+) -> (Retained<HoverButton>, Retained<NSTextField>) {
     let mtm = controls.mtm();
     let inset = 8.0;
     let width = WIDTH - 2.0 * inset;
@@ -1082,5 +1115,5 @@ fn footer_button(
     button.setKeyEquivalent(key);
     button.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::Command);
     connect(&button, controls, selector);
-    button
+    (button, equivalent)
 }

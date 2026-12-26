@@ -21,7 +21,7 @@ time = { version = "0.3", features = ["formatting", "parsing", "macros", "local-
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "block2", "NSAccessibilityProtocols", "NSActionCell", "NSApplication", "NSAppearance", "NSAttributedString", "NSBox", "NSButton", "NSButtonCell", "NSCell",
+    "std", "block2", "NSAccessibilityProtocols", "NSActionCell", "NSAlert", "NSApplication", "NSAppearance", "NSAttributedString", "NSBox", "NSButton", "NSButtonCell", "NSCell",
     "NSColor", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSImageView",
     "NSParagraphStyle", "NSPopover", "NSResponder", "NSRunningApplication", "NSScreen", "NSScrollView",
     "NSScroller", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSStringDrawing", "NSText", "NSTextField", "NSTrackingArea",

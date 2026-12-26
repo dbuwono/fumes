@@ -1,3 +1,4 @@
+mod login_item;
 mod notification_center;
 mod presentation;
 mod run_loop;
@@ -13,7 +14,8 @@ use std::{
 
 use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, DispatchTime, GlobalQueueIdentifier};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{NSAlert, NSApplication, NSApplicationActivationPolicy};
+use objc2_foundation::NSString;
 
 use fumes::{
     config::Config,
@@ -160,6 +162,31 @@ fn toggle_popover() {
     });
 }
 
+fn toggle_login() {
+    with_app(|app| {
+        if !app.preview && !login_item::set_enabled(!login_item::is_enabled()) {
+            eprintln!("fumes: could not change the login item");
+        }
+        app.render();
+    });
+}
+
+// A menu bar app has no terminal to complain to, so a broken config gets a dialog.
+fn fail_on_config(error: &std::io::Error, mtm: MainThreadMarker) -> ! {
+    eprintln!("fumes: could not load configuration: {error}");
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&NSString::from_str("fumes can't read its configuration"));
+    alert.setInformativeText(&NSString::from_str(&format!(
+        "{error}\n\nFix ~/.config/fumes/config.toml and open fumes again."
+    )));
+    alert.runModal();
+    std::process::exit(1);
+}
+
 fn select_tab(index: usize) {
     with_app(|app| {
         if app.state.select_meter(index).is_err() {
@@ -172,17 +199,14 @@ fn select_tab(index: usize) {
 fn main() {
     let demo_open = env::var_os("FUMES_DEMO_OPEN").is_some_and(|value| value == "1");
     let preview = demo_open && env::var_os("FUMES_HOME").is_some_and(|home| !home.is_empty());
+    let mtm = MainThreadMarker::new().expect("main thread");
     let config = match Config::load() {
         Ok(mut config) => {
             config.notifications &= !preview && NotificationCenter::is_bundled();
             Arc::new(config)
         }
-        Err(_) => {
-            eprintln!("fumes: could not load configuration");
-            std::process::exit(1);
-        }
+        Err(error) => fail_on_config(&error, mtm),
     };
-    let mtm = MainThreadMarker::new().expect("main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     APP.with_borrow_mut(|slot| {

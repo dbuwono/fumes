@@ -64,7 +64,9 @@ impl Config {
         )?;
 
         let file: FileConfig = match fs::read_to_string(&config_path) {
-            Ok(contents) => toml::from_str(&contents).map_err(|_| invalid_config())?,
+            Ok(contents) => {
+                toml::from_str(&contents).map_err(|error| invalid_config(error.message()))?
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => FileConfig::default(),
             Err(error) => return Err(error),
         };
@@ -78,7 +80,9 @@ impl Config {
             .iter()
             .any(|account| account.label.trim().is_empty() || account.config_dir.trim().is_empty())
         {
-            return Err(invalid_config());
+            return Err(invalid_config(
+                "every [[claude]] entry needs a label and a config_dir",
+            ));
         }
 
         Ok(Self {
@@ -124,6 +128,6 @@ fn local_path(home: &Path, default: &str, override_home: bool) -> io::Result<Pat
     }
 }
 
-fn invalid_config() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "invalid fumes configuration")
+fn invalid_config(reason: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, reason.to_owned())
 }
