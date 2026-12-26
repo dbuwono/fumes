@@ -18,6 +18,10 @@ limit never catches you mid-task.
 - A weekly pace warning: once a week, when your current rate would use up the
   week more than 12 hours before it resets. The weekly number in the menu bar
   turns orange for as long as you are on that course
+- Weekly use by day for the last seven days, so you can see which days ate
+  the week
+- A command line for scripts and agents: the latest readings as JSON, and the
+  Claude account with the most room
 - Native AppKit and Rust: a single small binary, no Electron, no background
   helpers, about 25 MB of memory after days of running and no CPU while idle
 
@@ -66,6 +70,24 @@ Codex, and OpenCode CLIs. There is nothing to sign in to in fumes itself.
 
 Click the menu bar item to open the popover. Press ⌘R to refresh (at most once
 a minute) and ⌘Q to quit.
+
+## Command line
+
+The app binary also answers from the terminal. Homebrew puts it on your path
+as `fumes`; otherwise it is at `/Applications/fumes.app/Contents/MacOS/fumes`.
+
+```sh
+fumes --json   # the latest readings of every account
+fumes best     # config directory of the Claude account with the most room
+```
+
+Both print what the running app last read and make no requests of their own.
+`fumes best` skips accounts that are nearly full and then picks the one with
+the least of its week used, so you can start Claude Code where there is room:
+
+```sh
+CLAUDE_CONFIG_DIR="$(fumes best)" claude
+```
 
 ## Configuration
 

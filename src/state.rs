@@ -136,6 +136,8 @@ pub struct Meter {
     pub error: Option<PollError>,
     id: u64,
     last_good: Option<Snapshot>,
+    /// Share of the weekly limit used on each local day, by day number.
+    history: BTreeMap<i64, f64>,
 }
 
 impl Meter {
@@ -145,6 +147,7 @@ impl Meter {
             id,
             account_label,
             last_good: None,
+            history: BTreeMap::new(),
             note: None,
             error: None,
         }
@@ -168,6 +171,16 @@ impl Meter {
         self.last_good
             .as_ref()
             .map_or_else(Reading::default, |snapshot| snapshot.windows[name.index()])
+    }
+
+    /// Weekly use on each of the seven days ending today, oldest first.
+    pub fn week_history(&self, today: i64) -> [f64; 7] {
+        std::array::from_fn(|index| {
+            self.history
+                .get(&(today - 6 + index as i64))
+                .copied()
+                .unwrap_or(0.0)
+        })
     }
 
     pub fn age(&self, now: i64) -> Option<i64> {
@@ -249,10 +262,41 @@ struct SavedState<S> {
     notification_authorization_requested: bool,
     #[serde(default)]
     sent_notifications: BTreeSet<Key>,
+    #[serde(default)]
+    history: BTreeMap<u64, BTreeMap<i64, f64>>,
 }
+
+/// How much of the weekly limit was used between two readings.
+fn weekly_burn(previous: Option<&Snapshot>, new: &Snapshot) -> f64 {
+    let index = WindowName::Week.index();
+    let (Some(previous), Some(percent)) = (previous, new.windows[index].pct) else {
+        return 0.0;
+    };
+    let before = previous.windows[index];
+    let Some(prior) = before.pct else {
+        return 0.0;
+    };
+    // After a long gap there is no telling which day the use belongs to.
+    if new.observed_at - previous.observed_at > DAY {
+        return 0.0;
+    }
+    let same_cycle = match (before.resets_at, new.windows[index].resets_at) {
+        (Some(old), Some(new)) => old.abs_diff(new) < 3_600,
+        (old, new) => old == new,
+    };
+    if same_cycle {
+        (percent - prior).max(0.0)
+    } else {
+        percent
+    }
+}
+
+const DAY: i64 = 86_400;
 
 pub struct State {
     pub meters: Vec<Meter>,
+    /// Seconds east of UTC, so a day in the history is a local day.
+    pub utc_offset: i64,
     path: PathBuf,
     selected_tab: Option<u64>,
     notifications_enabled: bool,
@@ -295,15 +339,21 @@ impl State {
         ]);
         for meter in &mut meters {
             meter.last_good = saved.snapshots.get(&meter.id).cloned();
+            meter.history = saved.history.get(&meter.id).cloned().unwrap_or_default();
         }
         Self {
             meters,
+            utc_offset: 0,
             path,
             selected_tab: saved.selected_tab,
             notifications_enabled: config.notifications,
             notification_authorization_requested: saved.notification_authorization_requested,
             sent_notifications: saved.sent_notifications,
         }
+    }
+
+    pub fn day(&self, now: i64) -> i64 {
+        (now + self.utc_offset).div_euclid(DAY)
     }
 
     pub fn selected_meter(&self) -> usize {
@@ -361,6 +411,12 @@ impl State {
                     if self.notifications_enabled && age < POLL_INTERVAL.as_secs() as i64 {
                         notices.extend(meter.notifications(&snapshot, &mut sent));
                     }
+                    let burned = weekly_burn(meter.last_good.as_ref(), &snapshot);
+                    if burned > 0.0 {
+                        let day = (snapshot.observed_at + self.utc_offset).div_euclid(DAY);
+                        *meter.history.entry(day).or_default() += burned;
+                        meter.history.retain(|&past, _| past > day - 7);
+                    }
                     meter.last_good = Some(snapshot);
                     meter.error = None;
                     updated = true;
@@ -386,6 +442,12 @@ impl State {
             snapshots,
             notification_authorization_requested: self.notification_authorization_requested,
             sent_notifications: sent.clone(),
+            history: self
+                .meters
+                .iter()
+                .filter(|meter| !meter.history.is_empty())
+                .map(|meter| (meter.id, meter.history.clone()))
+                .collect(),
         })?;
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
@@ -494,6 +556,48 @@ mod tests {
             Some(now + 10_000)
         );
         assert!(meter.note.is_none());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn records_weekly_use_by_day_across_a_reset() {
+        let home = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("test-history-{}", std::process::id()));
+        let config = Config::from_home(&home, false, None).unwrap();
+        let mut state = State::load(&config);
+        let start = 20_000 * DAY;
+        let read = |state: &mut State, at, pct, reset| {
+            state
+                .apply([(
+                    Source::Codex,
+                    Ok(Usage {
+                        windows: vec![Window {
+                            name: WindowName::Week,
+                            pct: Some(pct),
+                            resets_at: Some(Reset::Timestamp(reset)),
+                        }],
+                        note: None,
+                        observed_at: at,
+                    }),
+                )])
+                .unwrap();
+        };
+        let reset = start + 2 * DAY;
+        // The first reading has nothing to compare with, so its 40% belongs to no day.
+        read(&mut state, start, 40.0, reset);
+        read(&mut state, start + 3_600, 46.0, reset + 5);
+        read(&mut state, start + DAY + 60, 55.0, reset);
+        // A new cycle starts from zero; a gap of more than a day is not guessed at.
+        read(&mut state, start + 2 * DAY + 60, 3.0, reset + 7 * DAY);
+        read(&mut state, start + 4 * DAY, 30.0, reset + 7 * DAY);
+
+        let state = State::load(&config);
+        let today = state.day(start + 4 * DAY);
+        assert_eq!(
+            state.meters[1].week_history(today),
+            [0.0, 0.0, 6.0, 9.0, 3.0, 0.0, 0.0]
+        );
         fs::remove_dir_all(home).unwrap();
     }
 

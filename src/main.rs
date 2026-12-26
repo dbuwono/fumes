@@ -1,3 +1,4 @@
+mod cli;
 mod login_item;
 mod notification_center;
 mod presentation;
@@ -15,7 +16,7 @@ use std::{
 use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, DispatchTime, GlobalQueueIdentifier};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSApplication, NSApplicationActivationPolicy};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSString, NSTimeZone};
 
 use fumes::{
     config::Config,
@@ -197,6 +198,10 @@ fn select_tab(index: usize) {
 }
 
 fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let Some(code) = cli::run(&args) {
+        std::process::exit(code);
+    }
     let demo_open = env::var_os("FUMES_DEMO_OPEN").is_some_and(|value| value == "1");
     let preview = demo_open && env::var_os("FUMES_HOME").is_some_and(|home| !home.is_empty());
     let mtm = MainThreadMarker::new().expect("main thread");
@@ -210,7 +215,8 @@ fn main() {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     APP.with_borrow_mut(|slot| {
-        let state = State::load(&config);
+        let mut state = State::load(&config);
+        state.utc_offset = NSTimeZone::localTimeZone().secondsFromGMT() as i64;
         *slot = Some(App {
             status_bar: ui::StatusBar::new(mtm),
             popover: None,

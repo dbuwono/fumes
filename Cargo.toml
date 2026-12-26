@@ -30,7 +30,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 ] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGContext"] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
-    "std", "NSArray", "NSBundle", "NSData", "NSError", "NSRunLoop", "NSString",
+    "std", "NSArray", "NSBundle", "NSData", "NSError", "NSRunLoop", "NSString", "NSTimeZone",
 ] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = [
     "std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest",

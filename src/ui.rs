@@ -49,6 +49,11 @@ const ROW_HEIGHT: f64 = 48.0;
 const ROW_TOP: f64 = 117.0;
 const FOOTER_ROW: f64 = 29.0;
 const STATUS_GROUP_WIDTH: f64 = 43.0;
+const HISTORY_HEIGHT: f64 = 60.0;
+const HISTORY_BAR: f64 = 22.0;
+const HISTORY_TOP: f64 = 19.0;
+/// A seventh of the week: a day above this is ahead of an even pace.
+const EVEN_DAY: f64 = 100.0 / 7.0;
 
 define_class!(
     // SAFETY: These actions and the AppKit controls that target them stay on the main thread.
@@ -496,6 +501,7 @@ pub struct Popover {
     selected: Cell<Option<usize>>,
     header: Header,
     rows: [UsageRow; 3],
+    history: History,
     footer: Retained<Canvas>,
     refresh: Retained<HoverButton>,
     login: Option<(Retained<HoverButton>, Retained<NSTextField>)>,
@@ -566,6 +572,7 @@ impl Popover {
         let header = Header::new(&content, mtm);
         let rows = [WindowName::FiveHours, WindowName::Week, WindowName::Month]
             .map(|name| UsageRow::new(&content, name, mtm));
+        let history = History::new(&content, mtm);
 
         let footer = canvas(&content, rect(0.0, ROW_TOP, WIDTH, footer_height), mtm);
         rounded(
@@ -612,6 +619,7 @@ impl Popover {
             selected: Cell::new(None),
             header,
             rows,
+            history,
             footer,
             refresh,
             login,
@@ -691,6 +699,10 @@ impl Popover {
             if row.render(meter, now, top) {
                 top += ROW_HEIGHT;
             }
+        }
+        let today = state.day(now);
+        if self.history.render(meter.week_history(today), today, top) {
+            top += HISTORY_HEIGHT;
         }
         self.footer.setFrameOrigin(NSPoint::new(0.0, top));
         self.refresh.setEnabled(can_refresh);
@@ -986,6 +998,75 @@ impl UsageRow {
             format!("Resets in {}", countdown(now, reset))
         });
         set_text(&self.reset, &reset);
+        true
+    }
+}
+
+struct History {
+    view: Retained<Canvas>,
+    days: [(Retained<NSBox>, Retained<NSTextField>); 7],
+}
+
+impl History {
+    fn new(view: &NSView, mtm: MainThreadMarker) -> Self {
+        let view = canvas(view, rect(INSET, 0.0, CONTENT, HISTORY_HEIGHT), mtm);
+        let heading = secondary_label(&view, rect(0.0, 0.0, CONTENT, 16.0), 11.0, mtm);
+        set_text(&heading, "Weekly use by day");
+        let gap = 6.0;
+        let width = (CONTENT - 6.0 * gap) / 7.0;
+        let days = std::array::from_fn(|index| {
+            let frame = rect(
+                index as f64 * (width + gap),
+                HISTORY_TOP,
+                width,
+                HISTORY_BAR,
+            );
+            rounded(&view, frame, 2.0, &track_color(), mtm);
+            let fill = rounded(&view, frame, 2.0, &NSColor::systemGreenColor(), mtm);
+            let name = secondary_label(
+                &view,
+                rect(frame.origin.x, HISTORY_TOP + HISTORY_BAR + 2.0, width, 13.0),
+                9.5,
+                mtm,
+            );
+            name.setAlignment(NSTextAlignment::Center);
+            (fill, name)
+        });
+        Self { view, days }
+    }
+
+    fn render(&self, used: [f64; 7], today: i64, top: f64) -> bool {
+        let peak = used.iter().copied().fold(0.0, f64::max);
+        self.view.setHidden(peak <= 0.0);
+        if peak <= 0.0 {
+            return false;
+        }
+        self.view.setFrameOrigin(NSPoint::new(INSET, top));
+        let scale = peak.max(2.0 * EVEN_DAY);
+        let mut summary = String::from("Weekly use by day");
+        for (index, ((fill, name), used)) in self.days.iter().zip(used).enumerate() {
+            let day = today - 6 + index as i64;
+            // Day zero, the first of January 1970, was a Thursday.
+            let weekday =
+                ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][(day + 4).rem_euclid(7) as usize];
+            set_text(name, &weekday[..1]);
+            let _ = write!(summary, ", {weekday} {used:.0}%");
+            fill.setHidden(used <= 0.0);
+            let height = (HISTORY_BAR * used / scale).max(2.0);
+            let mut frame = fill.frame();
+            frame.origin.y = HISTORY_TOP + HISTORY_BAR - height;
+            frame.size.height = height;
+            fill.setFrame(frame);
+            let color = if used > EVEN_DAY {
+                NSColor::systemOrangeColor()
+            } else {
+                NSColor::systemGreenColor()
+            };
+            fill.setFillColor(&color);
+            fill.setToolTip(Some(&NSString::from_str(&format!("{weekday}: {used:.0}%"))));
+        }
+        self.view
+            .setAccessibilityLabel(Some(&NSString::from_str(&summary)));
         true
     }
 }
