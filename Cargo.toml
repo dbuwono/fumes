@@ -1,6 +1,6 @@
 [package]
 name = "fumes"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Native macOS menu bar meter for Claude Code, Codex, and OpenCode Go"
 license = "MIT"
