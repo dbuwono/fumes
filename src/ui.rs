@@ -20,9 +20,9 @@ use objc2_app_kit::{
     NSButtonCell, NSColor, NSCompositingOperation, NSEvent, NSFont, NSFontAttributeName,
     NSFontWeightSemibold, NSForegroundColorAttributeName, NSGraphicsContext, NSImage,
     NSImageCacheMode, NSImageScaling, NSImageView, NSLineBreakMode, NSPopover, NSPopoverBehavior,
-    NSRectFillUsingOperation, NSScreen, NSScrollView, NSScrollerStyle, NSStatusBar,
-    NSStatusBarButton, NSStatusItem, NSStringDrawing, NSTextAlignment, NSTextField,
-    NSTitlePosition, NSTrackingArea, NSTrackingAreaOptions, NSView, NSViewController,
+    NSRectFillUsingOperation, NSScreen, NSScrollView, NSStatusBar, NSStatusBarButton, NSStatusItem,
+    NSStringDrawing, NSTextAlignment, NSTextField, NSTitlePosition, NSTrackingArea,
+    NSTrackingAreaOptions, NSView, NSViewController,
 };
 use objc2_core_graphics::CGContext;
 use objc2_foundation::{
@@ -524,7 +524,8 @@ impl Popover {
         panel.setContentViewController(Some(&controller));
 
         let order = tab_order(&state.meters);
-        let tab_width = ((CONTENT + TAB_GAP) / order.len() as f64 - TAB_GAP).max(74.0);
+        // Five tabs still fit side by side; more than that scroll.
+        let tab_width = ((CONTENT + TAB_GAP) / order.len() as f64 - TAB_GAP).max(58.0);
         let strip_width = order.len() as f64 * (tab_width + TAB_GAP) - TAB_GAP;
         let scroll = NSScrollView::initWithFrame(
             NSScrollView::alloc(mtm),
@@ -532,9 +533,8 @@ impl Popover {
         );
         scroll.setBorderType(NSBorderType::NoBorder);
         scroll.setDrawsBackground(false);
-        scroll.setScrollerStyle(NSScrollerStyle::Overlay);
-        scroll.setHasHorizontalScroller(strip_width > CONTENT + 0.5);
-        scroll.setAutohidesScrollers(true);
+        // A legacy scroller would sit on top of the usage bars under the tabs.
+        scroll.setHasHorizontalScroller(false);
         let strip_frame = rect(0.0, 0.0, strip_width, TAB_HEIGHT + 6.0);
         // SAFETY: Canvas inherits NSView's frame initializer.
         let tab_strip: Retained<Canvas> =
@@ -758,8 +758,19 @@ impl Tab {
             None,
             mtm,
         );
-        let font = NSFont::systemFontOfSize_weight(10.5, semibold());
-        let label = label(&view, rect(3.0, 18.0, width - 6.0, 15.0), &font, mtm);
+        // Narrow tabs give the name the full width and a slightly smaller face.
+        let (size, inset) = if width < 66.0 {
+            (9.5, 0.0)
+        } else {
+            (10.5, 3.0)
+        };
+        let font = NSFont::systemFontOfSize_weight(size, semibold());
+        let label = label(
+            &view,
+            rect(inset, 18.0, width - 2.0 * inset, 15.0),
+            &font,
+            mtm,
+        );
         label.setAlignment(NSTextAlignment::Center);
         set_text(&label, name);
         let track = rounded(
