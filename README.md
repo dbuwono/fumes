@@ -16,7 +16,18 @@ limit never catches you mid-task.
   out if you keep going at the current rate
 - Alerts at 80% and 95%, once per reset cycle
 - Native AppKit and Rust: a single small binary, no Electron, no background
-  helpers, ~13 MB of memory and no CPU while idle
+  helpers, about 25 MB of memory after days of running and no CPU while idle
+
+## Is fumes for you?
+
+There are other good usage meters. fumes is the small one:
+
+- It has nothing to sign in to. It reuses the logins your CLIs already have.
+- It sends nothing anywhere except your own usage requests: no telemetry, no
+  crash reports, no update checks.
+- It covers three providers and runs on macOS only. If you need more
+  providers, [OpenUsage](https://github.com/robinebers/openusage) supports
+  many more.
 
 ## Install
 
@@ -31,8 +42,7 @@ Or **[download fumes for macOS](https://github.com/dbuwono/fumes/releases/latest
 **fumes** to Applications. Release notes for every
 version are on the [releases page](https://github.com/dbuwono/fumes/releases).
 
-To start fumes when you log in, open **System Settings → General → Login Items**
-and add it under **Open at Login**.
+To start fumes when you log in, open the popover and click **Open at Login**.
 
 ### Build from source
 
@@ -76,15 +86,20 @@ config_dir = "~/.claude-work"
 ```
 
 Without a config file, fumes shows Claude (`~/.claude`) and Codex in the menu
-bar. Restart fumes after editing the file.
+bar. Restart fumes after editing the file. If the file has a mistake, fumes
+tells you what is wrong when it opens.
 
 ## Privacy
 
 fumes has no telemetry and no server of its own.
 
-- It reads your existing CLI credentials from the macOS Keychain or the CLIs'
-  own files, read-only, and sends each one only to its own provider:
-  `api.anthropic.com`, `chatgpt.com`, or `opencode.ai`.
+- It reads your existing CLI credentials from the macOS Keychain (through the
+  system `security` tool) or the CLIs' own files, and sends each one only to
+  its own provider: `api.anthropic.com`, `chatgpt.com`, or `opencode.ai`.
+- It never refreshes, changes, or saves a credential. When a token expires,
+  fumes asks you to run the CLI again.
+- It asks each provider for usage every five minutes, or when you press ⌘R,
+  and identifies itself as `fumes/<version>`.
 - It keeps recent usage readings and alert history in
   `~/Library/Application Support/fumes/state.json`.
 
@@ -93,7 +108,7 @@ notice, and a provider update may break a meter until fumes catches up.
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+Issues and pull requests are welcome, including new providers. See [CONTRIBUTING.md](CONTRIBUTING.md)
 for how to build, test, and run fumes with sample data.
 
 ## Credits
